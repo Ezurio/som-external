@@ -6,13 +6,10 @@ TARGETS_meta-som = \
 	carbon_am62x carbon_am67x carbon_secure_am62x carbon_secure_am67x \
 	carbon_am62lx carbon_am62lx_emmc \
 	summitsom_imx8mp summitsom_secure_imx8mp \
-	nitrogen_imx8mm_smarc_1g nitrogen_imx8mm_smarc_2g nitrogen_imx8mm_smarc_4g \
-	nitrogen_imx8mp_smarc_2g_r1 nitrogen_imx8mp_smarc_2g_r2 \
-	nitrogen_imx8mp_smarc_4g nitrogen_imx8mp_smarc_8g \
-	nitrogen_secure_imx8mm_smarc_1g nitrogen_secure_imx8mm_smarc_2g \
-	nitrogen_secure_imx8mm_smarc_4g \
-	nitrogen_secure_imx8mp_smarc_2g_r1 nitrogen_secure_imx8mp_smarc_2g_r2 \
-	nitrogen_secure_imx8mp_smarc_4g nitrogen_secure_imx8mp_smarc_8g \
+	nitrogen_imx8mm_smarc \
+	nitrogen_imx8mp_smarc nitrogen_imx8mp_smarc_2g_r1 \
+	nitrogen_secure_imx8mm_smarc \
+	nitrogen_secure_imx8mp_smarc nitrogen_secure_imx8mp_smarc_2g_r1 \
 	nitrogen_imx91_smarc nitrogen_imx91_osm_s nitrogen_imx91_osm_m \
 	nitrogen_secure_imx91_smarc nitrogen_secure_imx91_osm_s nitrogen_secure_imx91_osm_m \
 	nitrogen_imx93_smarc nitrogen_imx93_osm_s nitrogen_imx93_osm_m \
