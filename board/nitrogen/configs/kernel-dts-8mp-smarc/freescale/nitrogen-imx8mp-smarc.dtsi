@@ -5,6 +5,7 @@
 
 #include <dt-bindings/phy/phy-imx8-pcie.h>
 #include <dt-bindings/usb/pd.h>
+
 #include "imx8mp.dtsi"
 #include "imx8mp-nxp-capture.dtsi"
 #include "imx8mp-nxp-display.dtsi"
@@ -24,9 +25,26 @@
 		stdout-path = "serial1:115200n8";
 	};
 
+	/* Bank 0 up to 3GB, bank 1 the rest above 4GB. Sizes are filled in by SPL */
+	memory@40000000 {
+		device_type = "memory";
+		reg = <0x0 0x40000000 0 0>, <0x1 0x00000000 0 0>;
+	};
+
 	reserved-memory {
 		linux,cma {
 			size = <0 0x20000000>;
+		};
+
+		/*
+		 * The default is above 4GB, where the smaller boards have no
+		 * RAM. Put it in the top of the first 2GB.
+		 */
+		/delete-node/ gpu_reserved@100000000;
+
+		gpu_reserved: gpu_reserved@b0000000 {
+			no-map;
+			reg = <0 0xb0000000 0 0x10000000>;
 		};
 	};
 
