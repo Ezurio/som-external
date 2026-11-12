@@ -421,6 +421,7 @@ case "${BUILD_TYPE}" in
 				;;
 
 			IMX95*)
+				ln -rsf "${CSCRIPT_DIR}/copy_qb_data.sh" "${BINARIES_DIR}/copy_qb_data.sh"
 				export UBOOT_LOADADDRESS=0x92000000
 				export UBOOT_ENTRYPOINT=0x92000000
 				export UBOOT_DTB_LOADADDRESS=0x95000000
