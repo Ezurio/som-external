@@ -1,4 +1,4 @@
-From 35e9451ac7551b0b193971d4629e7580eaf25cda Mon Sep 17 00:00:00 2001
+From 7779cfacb4171d8b24a01680e04f6787aed07fd5 Mon Sep 17 00:00:00 2001
 From: Ezurio <support@ezurio.com>
 Date: Wed, 11 Nov 2026 20:08:18 -0500
 Subject: [PATCH] ddr: hooks for the run time detection of the memory variant
@@ -6,37 +6,40 @@ Subject: [PATCH] ddr: hooks for the run time detection of the memory variant
 The memory variant (8GB, 4GB) is detected at run time by the code in
 summit_ddr.c, added by the recipe. This adds the hooks:
 
-- The Makefile builds summit_ddr.c and the variants, and defines
-  DDR_VARIANTS.
-- Ddr_Init() replaces the call to Ddrc_Init() in main.
+- DDR_VARIANTS in the Makefile builds summit_ddr.c and the variants.
+- Ddr_Init() replaces the call to Ddrc_Init() in main, without
+  DDR_VARIANTS it is the same call.
 - Ddrc_Init() can skip the QuickBoot flow, to retrain after a variant
   mismatch, and tags the training data with the variant.
 - ddrphy_qb_state gets the variant, U-Boot has the same structure.
 
 Upstream-Status: Inappropriate [board specific memory autodetection]
 ---
- boards/mx95lp5/ddr/Makefile |  5 +++++
+ boards/mx95lp5/ddr/Makefile |  8 ++++++++
  oei/ddr/ddr.h               | 10 ++++++++++
  oei/ddr/ddr_init.c          |  5 ++++-
  oei/ddr/main.c              |  2 +-
- 4 files changed, 20 insertions(+), 2 deletions(-)
+ 4 files changed, 23 insertions(+), 2 deletions(-)
 
 diff --git a/boards/mx95lp5/ddr/Makefile b/boards/mx95lp5/ddr/Makefile
-index 8b3a0e3..37303d1 100644
+index 8b3a0e3..3fcc9e3 100644
 --- a/boards/mx95lp5/ddr/Makefile
 +++ b/boards/mx95lp5/ddr/Makefile
-@@ -1,4 +1,9 @@
+@@ -1,4 +1,12 @@
  DDR_CONFIG ?= MIMX95_LPDDR5_EVK_19X19_6400MTS_FW2024.09_timing
  OBJS  += $(OUT)/$(DDR_CONFIG).o
  
-+# The DDR is one of the variants of $(DDR_CONFIG)_variants.c, the first one
-+# is the DDR_CONFIG, the others are patches to its tables.
-+FLAGS += -DDDR_VARIANTS
-+OBJS  += $(OUT)/summit_ddr.o $(OUT)/$(DDR_CONFIG)_variants.o
++# The DDR is one of the variants when $(DDR_CONFIG)_variants.c exists, the first
++# one is the DDR_CONFIG, the others are patches to its tables. The code
++# (summit_ddr.c, summit_ddr.h) and the variants are added by the patches.
++ifneq ($(wildcard boards/mx95lp5/ddr/$(DDR_CONFIG)_variants.c),)
++    FLAGS += -DDDR_VARIANTS
++    OBJS  += $(OUT)/summit_ddr.o $(OUT)/$(DDR_CONFIG)_variants.o
++endif
 +
  VPATH += boards/mx95lp5/ddr
 diff --git a/oei/ddr/ddr.h b/oei/ddr/ddr.h
-index 2b6dae3..e8af5a1 100644
+index 2b6dae3..43817b8 100644
 --- a/oei/ddr/ddr.h
 +++ b/oei/ddr/ddr.h
 @@ -138,6 +138,15 @@ struct dram_timing_info
@@ -59,7 +62,7 @@ index 2b6dae3..e8af5a1 100644
      uint16_t csr[DDRPHY_QB_CSR_ARRAY_SIZE];
      uint16_t acsm[DDRPHY_QB_ACSM_ARRAY_SIZE];
      uint16_t pst[DDRPHY_QB_PST_ARRAY_SIZE];
-+    uint32_t variant;            /** DDR variant (index in ddr_variants[]) the data was trained for */
++    uint32_t variant;            /** ID of the DDR variant (ddr_variants[]) the data was trained for, 0 if none */
  } ddrphy_qb_state;
  
  /**
