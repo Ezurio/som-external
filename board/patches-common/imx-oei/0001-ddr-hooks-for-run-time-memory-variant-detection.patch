@@ -1,0 +1,101 @@
+From 35e9451ac7551b0b193971d4629e7580eaf25cda Mon Sep 17 00:00:00 2001
+From: Ezurio <support@ezurio.com>
+Date: Wed, 11 Nov 2026 20:08:18 -0500
+Subject: [PATCH] ddr: hooks for the run time detection of the memory variant
+
+The memory variant (8GB, 4GB) is detected at run time by the code in
+summit_ddr.c, added by the recipe. This adds the hooks:
+
+- The Makefile builds summit_ddr.c and the variants, and defines
+  DDR_VARIANTS.
+- Ddr_Init() replaces the call to Ddrc_Init() in main.
+- Ddrc_Init() can skip the QuickBoot flow, to retrain after a variant
+  mismatch, and tags the training data with the variant.
+- ddrphy_qb_state gets the variant, U-Boot has the same structure.
+
+Upstream-Status: Inappropriate [board specific memory autodetection]
+---
+ boards/mx95lp5/ddr/Makefile |  5 +++++
+ oei/ddr/ddr.h               | 10 ++++++++++
+ oei/ddr/ddr_init.c          |  5 ++++-
+ oei/ddr/main.c              |  2 +-
+ 4 files changed, 20 insertions(+), 2 deletions(-)
+
+diff --git a/boards/mx95lp5/ddr/Makefile b/boards/mx95lp5/ddr/Makefile
+index 8b3a0e3..37303d1 100644
+--- a/boards/mx95lp5/ddr/Makefile
++++ b/boards/mx95lp5/ddr/Makefile
+@@ -1,4 +1,9 @@
+ DDR_CONFIG ?= MIMX95_LPDDR5_EVK_19X19_6400MTS_FW2024.09_timing
+ OBJS  += $(OUT)/$(DDR_CONFIG).o
+ 
++# The DDR is one of the variants of $(DDR_CONFIG)_variants.c, the first one
++# is the DDR_CONFIG, the others are patches to its tables.
++FLAGS += -DDDR_VARIANTS
++OBJS  += $(OUT)/summit_ddr.o $(OUT)/$(DDR_CONFIG)_variants.o
++
+ VPATH += boards/mx95lp5/ddr
+diff --git a/oei/ddr/ddr.h b/oei/ddr/ddr.h
+index 2b6dae3..e8af5a1 100644
+--- a/oei/ddr/ddr.h
++++ b/oei/ddr/ddr.h
+@@ -138,6 +138,15 @@ struct dram_timing_info
+ 
+ extern struct dram_timing_info dram_timing;
+ 
++/* Memory variants, detected at run time */
++#ifdef DDR_VARIANTS
++#include "summit_ddr.h"
++#else
++#define Ddr_Init(id)        Ddrc_Init(&dram_timing, (id))
++#define Ddr_Force_Train     false
++#define Ddr_Variant_Cur     0U
++#endif
++
+ enum sdram_type Ddrc_Get_Sdram_Type(void);
+ int Ddrc_Init(struct dram_timing_info *timing_info, uint32_t img_id);
+ int Ddr_Cfg_Phy(struct dram_timing_info *timing_info);
+@@ -218,6 +227,7 @@ typedef struct
+     uint16_t csr[DDRPHY_QB_CSR_ARRAY_SIZE];
+     uint16_t acsm[DDRPHY_QB_ACSM_ARRAY_SIZE];
+     uint16_t pst[DDRPHY_QB_PST_ARRAY_SIZE];
++    uint32_t variant;            /** DDR variant (index in ddr_variants[]) the data was trained for */
+ } ddrphy_qb_state;
+ 
+ /**
+diff --git a/oei/ddr/ddr_init.c b/oei/ddr/ddr_init.c
+index 85bbf77..0accb62 100644
+--- a/oei/ddr/ddr_init.c
++++ b/oei/ddr/ddr_init.c
+@@ -199,7 +199,7 @@ int Ddrc_Init(struct dram_timing_info *dtiming, uint32_t img_id)
+ 
+ #if (!defined(DDR_NO_PHY))
+     /** Try to configure PHY in QuickBoot mode */
+-    qb_ret = Ddr_Cfg_Phy_Qb(dtiming, fsp_id, img_id);
++    qb_ret = Ddr_Force_Train ? 1 : Ddr_Cfg_Phy_Qb(dtiming, fsp_id, img_id);
+     if (qb_ret < 0)
+     {
+         /** QuckBoot flow failure, return error */
+@@ -308,6 +308,9 @@ int Ddrc_Init(struct dram_timing_info *dtiming, uint32_t img_id)
+         /** Collect training data */
+         Ddr_Phy_Qb_Save();
+ 
++        /** Tag the training data with the variant, signed with the data */
++        ((ddrphy_qb_state *)QB_STATE_SAVE_ADDR)->variant = Ddr_Variant_Cur;
++
+         /** Sign collected training data */
+         Ddr_Training_Data_Sign(img_id);
+ 
+diff --git a/oei/ddr/main.c b/oei/ddr/main.c
+index 5eca010..62b8b3a 100644
+--- a/oei/ddr/main.c
++++ b/oei/ddr/main.c
+@@ -105,7 +105,7 @@ int oei_main(uint32_t argc, uint32_t *argv)
+         return OEI_FAIL;
+     }
+ 
+-    ret = Ddrc_Init(&dram_timing, id);
++    ret = Ddr_Init(id);
+ 
+     Ddr_Post_Init();
+ 

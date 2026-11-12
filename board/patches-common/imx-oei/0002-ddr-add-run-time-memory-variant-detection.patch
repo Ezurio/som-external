@@ -1,0 +1,756 @@
+From: Ezurio <support@ezurio.com>
+Subject: [PATCH] ddr: add the run time detection of the memory variant
+
+Add the code that detects the memory variant (8GB, 4GB) at run time
+(summit_ddr.c, summit_ddr.h) and the variants of the NITROGEN_IMX95
+LPDDR5 6400MTS timing tables. See the previous patch for the hooks.
+
+Upstream-Status: Inappropriate [board specific memory autodetection]
+---
+diff --git a/boards/mx95lp5/ddr/NITROGEN_IMX95_LPDDR5_6400MTS_ecc_timing_variants.c b/boards/mx95lp5/ddr/NITROGEN_IMX95_LPDDR5_6400MTS_ecc_timing_variants.c
+new file mode 100644
+index 0000000..4153ebf
+--- /dev/null
++++ b/boards/mx95lp5/ddr/NITROGEN_IMX95_LPDDR5_6400MTS_ecc_timing_variants.c
+@@ -0,0 +1,100 @@
++// SPDX-License-Identifier: BSD-3-Clause
++/*
++ * Memory variants of the Nitrogen i.MX95 SMARC, for the DDR_CONFIG
++ * NITROGEN_IMX95_LPDDR5_6400MTS_ecc_timing.
++ *
++ * The timing file is the one of the first variant (8GB), the
++ * other variants are patches to its tables. The OEI tries the variants in the
++ * order of ddr_variants[], so the largest first, and takes the one whose MR8
++ * density and number of ranks match the memory.
++ *
++ * The patches are the differences of the DDR tool output of the 4GB memory to
++ * the one of the 8GB, the tables not listed are the same. The trained CSR
++ * list has the same registers in another order, it is left as it is.
++ */
++
++#include <stddef.h>
++#include "ddr.h"
++#include "summit_ddr.h"
++
++/* 4GB, one rank */
++static const struct ddrc_cfg_param ddr_ddrc_cfg_4gb_patch[] = {
++    {0x5e080110, 0x41110001},
++    {0x5e080000, 0xdf},
++    {0x5e080010, 0x1},
++    {0x5e080024, 0x80005ff},
++    {0x5e080084, 0x0},
++    {0x5e080d68, 0x1},
++    {0x5e080d6c, 0x5fffffff},
++};
++
++static const struct ddrc_cfg_param ddr_fsp0_ddrc_cfg_4gb_patch[] = {
++    {0x5e080104, 0x66000c},
++    {0x5e080160, 0x1},
++};
++
++static const struct ddrphy_cfg_param ddr_ddrphy_cfg_4gb_patch[] = {
++    {0x300ae, 0x280},
++    {0x300ad, 0x280},
++    {0x300ac, 0x280},
++    {0x310ae, 0x280},
++    {0x310ad, 0x280},
++    {0x310ac, 0x280},
++    {0x100a3, 0x911},
++    {0x110a3, 0x91d},
++    {0x120a3, 0x911},
++    {0x130a3, 0x91d},
++};
++
++static const struct ddrphy_cfg_param ddr_phy_pie_4gb_patch[] = {
++    {0x4101c, 0xcf08},
++    {0x9090d, 0x0},
++    {0x2007e, 0x11},
++};
++
++static const uint32_t ddr_fsp0_phy_4gb_erase[] = {
++    0x1005f, 0x10061, 0x10063, 0x10065,
++    0x1105f, 0x11061, 0x11063, 0x11065,
++    0x1205f, 0x12061, 0x12063, 0x12065,
++    0x1305f, 0x13061, 0x13063, 0x13065,
++};
++
++static const uint32_t ddr_fsp0_msgh_4gb_erase[] = {
++    0x58000,
++};
++
++static const struct ddrphy_cfg_param ddr_fsp0_msgh_4gb_patch[] = {
++    {0x58012, 0x110},
++    {0x58020, 0x1},
++    {0x58043, 0x1e1e},
++    {0x58044, 0x1e1e},
++};
++
++static const struct ddrphy_cfg_param ddr_fsp0_pie_4gb_patch[] = {
++    {0x4101c, 0xcf08},
++    {0x90802, 0x1},
++    {0x20072, 0x1},
++    {0x9080e, 0x1},
++    {0x20073, 0x1},
++    {0x9080f, 0x1},
++};
++
++/* The erased registers are not in the values, the table is shortened first */
++static const struct ddr_patch ddr_set_4gb[] = {
++    DDR_PATCH(DDR_TBL_DDRC, ddr_ddrc_cfg_4gb_patch),
++    DDR_PATCH(DDR_TBL_FSP0_DDRC, ddr_fsp0_ddrc_cfg_4gb_patch),
++    DDR_PATCH(DDR_TBL_PHY, ddr_ddrphy_cfg_4gb_patch),
++    DDR_PATCH(DDR_TBL_PIE, ddr_phy_pie_4gb_patch),
++    DDR_ERASE(DDR_TBL_FSP0_PHY, ddr_fsp0_phy_4gb_erase),
++    DDR_ERASE(DDR_TBL_FSP0_MSGH, ddr_fsp0_msgh_4gb_erase),
++    DDR_PATCH(DDR_TBL_FSP0_MSGH, ddr_fsp0_msgh_4gb_patch),
++    DDR_PATCH(DDR_TBL_FSP0_PIE, ddr_fsp0_pie_4gb_patch),
++};
++
++/* Tried in this order, the first is the DDR_CONFIG */
++const struct ddr_variant ddr_variants[] = {
++    { 0x19, 2, NULL, 0 },                                   /* 8GB, two ranks */
++    { 0x19, 1, ddr_set_4gb, sizeof(ddr_set_4gb) / sizeof(ddr_set_4gb[0]) },
++};
++
++const uint32_t ddr_variant_num = sizeof(ddr_variants) / sizeof(ddr_variants[0]);
+diff --git a/boards/mx95lp5/ddr/NITROGEN_IMX95_LPDDR5_6400MTS_timing_variants.c b/boards/mx95lp5/ddr/NITROGEN_IMX95_LPDDR5_6400MTS_timing_variants.c
+new file mode 100644
+index 0000000..6167c54
+--- /dev/null
++++ b/boards/mx95lp5/ddr/NITROGEN_IMX95_LPDDR5_6400MTS_timing_variants.c
+@@ -0,0 +1,97 @@
++// SPDX-License-Identifier: BSD-3-Clause
++/*
++ * Memory variants of the Nitrogen i.MX95 SMARC, for the DDR_CONFIG
++ * NITROGEN_IMX95_LPDDR5_6400MTS_timing.
++ *
++ * The timing file is the one of the first variant (8GB), the
++ * other variants are patches to its tables. The OEI tries the variants in the
++ * order of ddr_variants[], so the largest first, and takes the one whose MR8
++ * density and number of ranks match the memory.
++ *
++ * The patches are the differences of the DDR tool output of the 4GB memory to
++ * the one of the 8GB, the tables not listed are the same. The trained CSR
++ * list has the same registers in another order, it is left as it is.
++ */
++
++#include <stddef.h>
++#include "ddr.h"
++#include "summit_ddr.h"
++
++/* 4GB, one rank */
++static const struct ddrc_cfg_param ddr_ddrc_cfg_4gb_patch[] = {
++    {0x5e080110, 0x41110001},
++    {0x5e080000, 0xff},
++    {0x5e080010, 0x1},
++    {0x5e080084, 0x0},
++};
++
++static const struct ddrc_cfg_param ddr_fsp0_ddrc_cfg_4gb_patch[] = {
++    {0x5e080104, 0x66000c},
++    {0x5e080160, 0x1},
++};
++
++static const struct ddrphy_cfg_param ddr_ddrphy_cfg_4gb_patch[] = {
++    {0x300ae, 0x280},
++    {0x300ad, 0x280},
++    {0x300ac, 0x280},
++    {0x310ae, 0x280},
++    {0x310ad, 0x280},
++    {0x310ac, 0x280},
++    {0x100a3, 0x911},
++    {0x110a3, 0x91d},
++    {0x120a3, 0x911},
++    {0x130a3, 0x91d},
++};
++
++static const struct ddrphy_cfg_param ddr_phy_pie_4gb_patch[] = {
++    {0x4101c, 0xcf08},
++    {0x9090d, 0x0},
++    {0x2007e, 0x11},
++};
++
++static const uint32_t ddr_fsp0_phy_4gb_erase[] = {
++    0x1005f, 0x10061, 0x10063, 0x10065,
++    0x1105f, 0x11061, 0x11063, 0x11065,
++    0x1205f, 0x12061, 0x12063, 0x12065,
++    0x1305f, 0x13061, 0x13063, 0x13065,
++};
++
++static const uint32_t ddr_fsp0_msgh_4gb_erase[] = {
++    0x58000,
++};
++
++static const struct ddrphy_cfg_param ddr_fsp0_msgh_4gb_patch[] = {
++    {0x58012, 0x110},
++    {0x58020, 0x1},
++    {0x58043, 0x1e1e},
++    {0x58044, 0x1e1e},
++};
++
++static const struct ddrphy_cfg_param ddr_fsp0_pie_4gb_patch[] = {
++    {0x4101c, 0xcf08},
++    {0x90802, 0x1},
++    {0x20072, 0x1},
++    {0x9080e, 0x1},
++    {0x20073, 0x1},
++    {0x9080f, 0x1},
++};
++
++/* The erased registers are not in the values, the table is shortened first */
++static const struct ddr_patch ddr_set_4gb[] = {
++    DDR_PATCH(DDR_TBL_DDRC, ddr_ddrc_cfg_4gb_patch),
++    DDR_PATCH(DDR_TBL_FSP0_DDRC, ddr_fsp0_ddrc_cfg_4gb_patch),
++    DDR_PATCH(DDR_TBL_PHY, ddr_ddrphy_cfg_4gb_patch),
++    DDR_PATCH(DDR_TBL_PIE, ddr_phy_pie_4gb_patch),
++    DDR_ERASE(DDR_TBL_FSP0_PHY, ddr_fsp0_phy_4gb_erase),
++    DDR_ERASE(DDR_TBL_FSP0_MSGH, ddr_fsp0_msgh_4gb_erase),
++    DDR_PATCH(DDR_TBL_FSP0_MSGH, ddr_fsp0_msgh_4gb_patch),
++    DDR_PATCH(DDR_TBL_FSP0_PIE, ddr_fsp0_pie_4gb_patch),
++};
++
++/* Tried in this order, the first is the DDR_CONFIG */
++const struct ddr_variant ddr_variants[] = {
++    { 0x19, 2, NULL, 0 },                                   /* 8GB, two ranks */
++    { 0x19, 1, ddr_set_4gb, sizeof(ddr_set_4gb) / sizeof(ddr_set_4gb[0]) },
++};
++
++const uint32_t ddr_variant_num = sizeof(ddr_variants) / sizeof(ddr_variants[0]);
+diff --git a/boards/mx95lp5/ddr/summit_ddr.c b/boards/mx95lp5/ddr/summit_ddr.c
+new file mode 100644
+index 0000000..4d1d58d
+--- /dev/null
++++ b/boards/mx95lp5/ddr/summit_ddr.c
+@@ -0,0 +1,468 @@
++// SPDX-License-Identifier: BSD-3-Clause
++/*
++ * Run time detection of the memory variant, see the *_variants.c of the DDR_CONFIG.
++ *
++ * Added to the NXP OEI, the hooks are in the patch to ddr.h, ddr_init.c and
++ * main.c.
++ */
++#include <stddef.h>
++#include <stdio.h>
++#include <stdint.h>
++#include <errno.h>
++#include "common.h"
++#include "fsl_common.h"
++#include "oei.h"
++#include "soc_ddr.h"
++#include "ddr.h"
++#include "summit_ddr.h"
++
++#define DDR_MR8_DENSITY_MASK    0x3cU
++
++/* Variant being initialized, saved with the training data */
++uint32_t Ddr_Variant_Cur;
++/* Skip the QuickBoot flow, used to retrain after a variant mismatch */
++bool Ddr_Force_Train;
++
++/*--------------------------------------------------------------------------*/
++/* Power down DDRMIX to start over with a different variant                 */
++/*--------------------------------------------------------------------------*/
++static int Ddr_MixPowerDown(void)
++{
++    uint32_t to = 1000000U;
++
++    /* Hold the PHY in reset */
++    SRC_XSPR_DDRMIX->IRST_REQ_CTRL |= SRC_XSPR_IRST_REQ_CTRL_RSTR_1_IRST_1_MASK |
++                                      SRC_XSPR_IRST_REQ_CTRL_RSTR_1_IRST_0_MASK;
++    SRC_XSPR_DDRMIX->SLICE_SW_CTRL |= SRC_XSPR_SLICE_SW_CTRL_PDN_SOFT_MASK;
++
++    /* Power switch off and reset asserted */
++    while (to != 0U &&
++           (SRC_XSPR_DDRMIX->FUNC_STAT & (SRC_XSPR_FUNC_STAT_PSW_STAT_MASK |
++                                          SRC_XSPR_FUNC_STAT_RST_STAT_MASK)) !=
++           SRC_XSPR_FUNC_STAT_PSW_STAT_MASK)
++    {
++        to--;
++    }
++
++    if (to == 0U)
++    {
++        printf("DDR OEI: DDRMIX power down timeout, FUNC_STAT 0x%x\n",
++               (unsigned int)SRC_XSPR_DDRMIX->FUNC_STAT);
++        return -1;
++    }
++
++    return 0;
++}
++
++/* DDRC registers used by the mode register read, not in MIMX95_DDRC.h */
++#define MRR_MD_CNTL2_OFF    0x270U
++#define MRR_MPR_OFF(n)      (0x280U + 4U * (n)) /* MPR1..MPR5 */
++#define MRR_MD_CNTL2_MPRR   (1UL << 31U)
++#define MRR_MD_EN           (1UL << 31U)
++#define MRR_MPR_VLD         1UL
++#define MRR_MEM_HALT        (1UL << 1U)
++#define MRR_TIMEOUT         1000000U
++
++#define MRR_REG(off)        (*(volatile uint32_t *)(DDRC_BASE + (off)))
++
++/* Wait for (*reg & mask) to become want */
++static bool Mrr_Wait(volatile uint32_t *reg, uint32_t mask, uint32_t want)
++{
++    uint32_t to;
++
++    for (to = MRR_TIMEOUT; to != 0U; to--)
++    {
++        if ((*reg & mask) == want)
++        {
++            return true;
++        }
++    }
++
++    return false;
++}
++
++/*--------------------------------------------------------------------------*/
++/* Read a DRAM mode register through the DDRC mode register read sequence   */
++/* (IMX95RM, DDRC, "Mode Register Read Sequence"): halt the controller,     */
++/* set MD_CNTL2[MPRR], issue MD_EN with the register number in MD_VALUE and */
++/* wait for MPR5[MPR_VLD]. The value is in bits [23:16] of MPR1..MPR4.      */
++/* Must be called once the DDRC is configured and enabled.                  */
++/*--------------------------------------------------------------------------*/
++static int Ddr_Mr_Read(uint32_t cs, uint32_t mr, uint8_t *val)
++{
++    uint32_t cfg = DDRC->DDR_SDRAM_CFG;
++    int ret = -1;
++
++    DDRC->DDR_SDRAM_CFG = cfg | MRR_MEM_HALT;
++    MRR_REG(MRR_MD_CNTL2_OFF) = MRR_MD_CNTL2_MPRR;
++    MRR_REG(MRR_MPR_OFF(4)) = 0U; /* clear MPR_VLD */
++
++    /* CS_SEL in [30:28], MD_VALUE (LPDDR5 MA[6:0]) in [6:0] */
++    DDRC->DDR_SDRAM_MD_CNTL = MRR_MD_EN | ((cs & 0x7U) << 28U) | (mr & 0x7fU);
++
++    if (Mrr_Wait(&DDRC->DDR_SDRAM_MD_CNTL, MRR_MD_EN, 0U) &&
++        Mrr_Wait(&MRR_REG(MRR_MPR_OFF(4)), MRR_MPR_VLD, MRR_MPR_VLD))
++    {
++        *val = (uint8_t)((MRR_REG(MRR_MPR_OFF(0)) >> 16U) & 0xffU);
++        ret = 0;
++    }
++
++    MRR_REG(MRR_MPR_OFF(4)) = 0U;
++    MRR_REG(MRR_MD_CNTL2_OFF) = 0U;
++    DDRC->DDR_SDRAM_CFG = cfg;
++
++    return ret;
++}
++
++/*
++ * The timing tables are in the loaded image (0x1FFC0000 - 0x20018FFF), where a
++ * store gets a precise bus fault, so they cannot be patched in place. The
++ * timing of a variant other than the first is built in a work area in the NPU
++ * SRAM, below the QuickBoot data: the dram_timing structures are copied and
++ * the tables of the patches are replaced by patched copies. The other tables
++ * are used as they are.
++ */
++#define DDR_WORK_SIZE   0x20000U
++/* Ends 4 KB below the QuickBoot data, the 1 KB MSB buffer is just in front of it */
++#define DDR_WORK_ADDR   (QB_STATE_LOAD_ADDR - 0x1000UL - DDR_WORK_SIZE)
++#define DDR_FSP_MAX     4U
++
++static uint8_t *Ddr_Work_Free;
++
++struct Ddr_Tbl
++{
++    void **ptr;         /* pointer to the table */
++    unsigned int *num;  /* number of entries */
++    uint32_t esz;       /* size of an entry, a 32 bit reg followed by the value */
++};
++
++/* The entries of the PHY tables are packed, so they are accessed by byte */
++static uint32_t Ddr_Ent_Get(const uint8_t *p, uint32_t size)
++{
++    uint32_t v = 0U;
++
++    while (size > 0U)
++    {
++        v = (v << 8) | p[--size];
++    }
++
++    return v;
++}
++
++static void Ddr_Ent_Set(uint8_t *p, uint32_t size, uint32_t v)
++{
++    uint32_t k;
++
++    for (k = 0U; k < size; k++)
++    {
++        p[k] = (uint8_t)(v >> (8U * k));
++    }
++}
++
++static void Ddr_Copy(uint8_t *d, const uint8_t *s, uint32_t size)
++{
++    uint32_t k;
++
++    for (k = 0U; k < size; k++)
++    {
++        d[k] = s[k];
++    }
++}
++
++static void *Ddr_Work_Alloc(uint32_t size)
++{
++    uint8_t *p = Ddr_Work_Free;
++
++    size = (size + 7U) & ~7U;
++    if (p + size > (uint8_t *)(DDR_WORK_ADDR + DDR_WORK_SIZE))
++    {
++        printf("DDR OEI: no room in the work area\n");
++        return NULL;
++    }
++    Ddr_Work_Free = p + size;
++
++    return p;
++}
++
++static bool Ddr_Tbl_Get(struct dram_timing_info *d, uint8_t id, struct Ddr_Tbl *t)
++{
++    switch (id)
++    {
++        case DDR_TBL_DDRC:
++            t->ptr = (void **)&d->ddrc_cfg;
++            t->num = &d->ddrc_cfg_num;
++            t->esz = (uint32_t)sizeof(struct ddrc_cfg_param);
++            break;
++        case DDR_TBL_PHY:
++            t->ptr = (void **)&d->ddrphy_cfg;
++            t->num = &d->ddrphy_cfg_num;
++            t->esz = (uint32_t)sizeof(struct ddrphy_cfg_param);
++            break;
++        case DDR_TBL_PIE:
++            t->ptr = (void **)&d->ddrphy_pie;
++            t->num = &d->ddrphy_pie_num;
++            t->esz = (uint32_t)sizeof(struct ddrphy_cfg_param);
++            break;
++        case DDR_TBL_FSP0_DDRC:
++            t->ptr = (void **)&d->fsp_cfg[0].ddrc_cfg;
++            t->num = &d->fsp_cfg[0].ddrc_cfg_num;
++            t->esz = (uint32_t)sizeof(struct ddrc_cfg_param);
++            break;
++        case DDR_TBL_FSP0_PHY:
++            t->ptr = (void **)&d->fsp_msg[0].fsp_phy_cfg;
++            t->num = &d->fsp_msg[0].fsp_phy_cfg_num;
++            t->esz = (uint32_t)sizeof(struct ddrphy_cfg_param);
++            break;
++        case DDR_TBL_FSP0_MSGH:
++            t->ptr = (void **)&d->fsp_msg[0].fsp_phy_msgh_cfg;
++            t->num = &d->fsp_msg[0].fsp_phy_msgh_cfg_num;
++            t->esz = (uint32_t)sizeof(struct ddrphy_cfg_param);
++            break;
++        case DDR_TBL_FSP0_PIE:
++            t->ptr = (void **)&d->fsp_msg[0].fsp_phy_pie_cfg;
++            t->num = &d->fsp_msg[0].fsp_phy_pie_cfg_num;
++            t->esz = (uint32_t)sizeof(struct ddrphy_cfg_param);
++            break;
++        default:
++            return false;
++    }
++
++    return true;
++}
++
++/* Write the values of a patch into the table, the registers must be in it */
++static int Ddr_Patch_Values(const struct Ddr_Tbl *t, const struct ddr_patch *p)
++{
++    uint8_t *data = (uint8_t *)*t->ptr;
++    const uint8_t *cfg = (const uint8_t *)p->cfg;
++    uint32_t vsz = t->esz - 4U;
++    uint32_t i, j, start = 0U;
++
++    for (i = 0U; i < p->num; i++)
++    {
++        uint32_t reg = Ddr_Ent_Get(&cfg[i * t->esz], 4U);
++
++        /* Registers are in the order of the table, go on behind the last one */
++        for (j = start; j < *t->num; j++)
++        {
++            if (Ddr_Ent_Get(&data[j * t->esz], 4U) == reg)
++            {
++                break;
++            }
++        }
++        if (j == *t->num)
++        {
++            printf("DDR OEI: patch register 0x%x not in the table\n", (unsigned int)reg);
++            return -EINVAL;
++        }
++
++        Ddr_Ent_Set(&data[j * t->esz + 4U], vsz, Ddr_Ent_Get(&cfg[i * t->esz + 4U], vsz));
++        start = j + 1U;
++    }
++
++    return 0;
++}
++
++/* Drop the registers of a patch from the table, all of them must be in it */
++static int Ddr_Patch_Erase(const struct Ddr_Tbl *t, const struct ddr_patch *p)
++{
++    uint8_t *data = (uint8_t *)*t->ptr;
++    uint32_t i, j, b, out = 0U;
++
++    for (j = 0U; j < *t->num; j++)
++    {
++        uint32_t reg = Ddr_Ent_Get(&data[j * t->esz], 4U);
++        bool drop = false;
++
++        for (i = 0U; i < p->num; i++)
++        {
++            if (p->erase[i] == reg)
++            {
++                drop = true;
++                break;
++            }
++        }
++        if (drop)
++        {
++            continue;
++        }
++
++        if (out != j)
++        {
++            for (b = 0U; b < t->esz; b++)
++            {
++                data[out * t->esz + b] = data[j * t->esz + b];
++            }
++        }
++        out++;
++    }
++
++    if (*t->num - out != p->num)
++    {
++        printf("DDR OEI: patch registers not in the table\n");
++        return -EINVAL;
++    }
++    *t->num = out;
++
++    return 0;
++}
++
++/*--------------------------------------------------------------------------*/
++/* Timing of a variant: the built one for the first, a patched copy of it   */
++/* in the work area for the others                                          */
++/*--------------------------------------------------------------------------*/
++static struct dram_timing_info *Ddr_Variant_Build(uint32_t i)
++{
++    struct dram_timing_info *w;
++    struct Ddr_Tbl t;
++    uint32_t n, size;
++    int ret;
++
++    if (i == 0U)
++    {
++        return &dram_timing;
++    }
++
++    if (dram_timing.fsp_cfg_num > DDR_FSP_MAX || dram_timing.fsp_msg_num > DDR_FSP_MAX)
++    {
++        return NULL;
++    }
++
++    /* Zero it first, the memory is written in full before it is used */
++    memset((void *)DDR_WORK_ADDR, 0, DDR_WORK_SIZE);
++    Ddr_Work_Free = (uint8_t *)DDR_WORK_ADDR;
++
++    w = Ddr_Work_Alloc((uint32_t)sizeof(*w));
++    if (w == NULL)
++    {
++        return NULL;
++    }
++    Ddr_Copy((uint8_t *)w, (const uint8_t *)&dram_timing, (uint32_t)sizeof(*w));
++
++    size = w->fsp_cfg_num * (uint32_t)sizeof(struct dram_fsp_cfg);
++    w->fsp_cfg = Ddr_Work_Alloc(size);
++    size = w->fsp_msg_num * (uint32_t)sizeof(struct dram_fsp_msg);
++    w->fsp_msg = Ddr_Work_Alloc(size);
++    if (w->fsp_cfg == NULL || w->fsp_msg == NULL)
++    {
++        return NULL;
++    }
++    Ddr_Copy((uint8_t *)w->fsp_cfg, (const uint8_t *)dram_timing.fsp_cfg,
++             w->fsp_cfg_num * (uint32_t)sizeof(struct dram_fsp_cfg));
++    Ddr_Copy((uint8_t *)w->fsp_msg, (const uint8_t *)dram_timing.fsp_msg,
++             w->fsp_msg_num * (uint32_t)sizeof(struct dram_fsp_msg));
++
++    for (n = 0U; n < ddr_variants[i].num; n++)
++    {
++        const struct ddr_patch *p = &ddr_variants[i].set[n];
++
++        if (!Ddr_Tbl_Get(w, p->table, &t))
++        {
++            return NULL;
++        }
++
++        /* Patch a copy of the table, once */
++        if ((uintptr_t)*t.ptr < DDR_WORK_ADDR || (uintptr_t)*t.ptr >= DDR_WORK_ADDR + DDR_WORK_SIZE)
++        {
++            void *copy = Ddr_Work_Alloc(*t.num * t.esz);
++
++            if (copy == NULL)
++            {
++                return NULL;
++            }
++            Ddr_Copy((uint8_t *)copy, (const uint8_t *)*t.ptr, *t.num * t.esz);
++            *t.ptr = copy;
++        }
++
++        ret = (p->erase != NULL) ? Ddr_Patch_Erase(&t, p) : Ddr_Patch_Values(&t, p);
++        if (ret != 0)
++        {
++            return NULL;
++        }
++    }
++
++    return w;
++}
++
++/*--------------------------------------------------------------------------*/
++/* Initialize the DDR: try the variants, the one the training data was      */
++/* saved for first, until the density (MR8) read from the memory matches   */
++/* the variant.                                                             */
++/*--------------------------------------------------------------------------*/
++int Ddr_Init(uint32_t img_id)
++{
++    uint32_t n, r, i = 0U, tried = 0U;
++    uint8_t mr8 = 0U;
++    bool match;
++    struct dram_timing_info *timing;
++    int ret = -1;
++
++#if (!defined(DDR_NO_PHY))
++    i = ((ddrphy_qb_state *)QB_STATE_LOAD_ADDR)->variant;
++    if (i >= ddr_variant_num)
++    {
++        i = 0U;
++    }
++#endif
++
++    for (n = 0U; n < ddr_variant_num; n++)
++    {
++        if (n != 0U)
++        {
++            for (i = 0U; (tried & (1U << i)) != 0U; i++)
++            {
++            }
++
++            /* Start over, the quick boot data is gone or is for another variant */
++            printf("DDR OEI: retry with variant %u\n", i);
++            ret = Ddr_MixPowerDown();
++            if (ret != 0)
++            {
++                return ret;
++            }
++            Ddr_Force_Train = true;
++        }
++        tried |= 1U << i;
++
++        Ddr_Variant_Cur = i;
++
++        timing = Ddr_Variant_Build(i);
++        if (timing == NULL)
++        {
++            return -EINVAL;
++        }
++
++        ret = Ddrc_Init(timing, img_id);
++        if (ret != 0)
++        {
++            printf("DDR OEI: variant %u init failed, err = %d\n", i, ret);
++            continue;
++        }
++
++        /* Every rank of the variant must report the density */
++        match = true;
++        for (r = 0U; r < ddr_variants[i].ranks && match; r++)
++        {
++            if (Ddr_Mr_Read(r, 8U, &mr8) != 0)
++            {
++                printf("DDR OEI: variant %u, rank %u MR8 read failed\n", i, r);
++                /* No answer from rank 0 is not a mismatch, only a missing rank is */
++                match = (r == 0U);
++                break;
++            }
++
++            match = (((mr8 ^ ddr_variants[i].mr8) & DDR_MR8_DENSITY_MASK) == 0U);
++            printf("DDR OEI: variant %u, rank %u MR8 = 0x%02x%s\n", i, r,
++                   (unsigned int)mr8, match ? "" : " mismatch");
++        }
++
++        if (match)
++        {
++            return 0;
++        }
++    }
++
++    printf("DDR OEI: no variant matches the memory\n");
++
++    return (ret != 0) ? ret : -ENODEV;
++}
+diff --git a/oei/ddr/summit_ddr.h b/oei/ddr/summit_ddr.h
+new file mode 100644
+index 0000000..48dcd25
+--- /dev/null
++++ b/oei/ddr/summit_ddr.h
+@@ -0,0 +1,58 @@
++/* SPDX-License-Identifier: BSD-3-Clause */
++/*
++ * Memory variants of the DDR, see summit_ddr.c and the *_variants.c of the DDR_CONFIG.
++ */
++#ifndef __SUMMIT_DDR_H
++#define __SUMMIT_DDR_H
++
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++/* The table of dram_timing a patch is for */
++enum ddr_table {
++    DDR_TBL_DDRC,       /* ddrc_cfg */
++    DDR_TBL_PHY,        /* ddrphy_cfg */
++    DDR_TBL_PIE,        /* ddrphy_pie */
++    DDR_TBL_FSP0_DDRC,  /* fsp_cfg[0].ddrc_cfg */
++    DDR_TBL_FSP0_PHY,   /* fsp_msg[0].fsp_phy_cfg */
++    DDR_TBL_FSP0_MSGH,  /* fsp_msg[0].fsp_phy_msgh_cfg */
++    DDR_TBL_FSP0_PIE,   /* fsp_msg[0].fsp_phy_pie_cfg */
++};
++
++/*
++ * Either register values to write (cfg, entries of the type of the table)
++ * or registers to drop (erase). Registers are in the order of the table.
++ */
++struct ddr_patch {
++    uint8_t table;
++    uint8_t num;
++    const void *cfg;
++    const uint32_t *erase;
++};
++
++#define DDR_PATCH(tbl, arr) { .table = (tbl), .num = ARRAY_SIZE(arr), .cfg = (arr), .erase = NULL }
++#define DDR_ERASE(tbl, arr) { .table = (tbl), .num = ARRAY_SIZE(arr), .cfg = NULL, .erase = (arr) }
++
++/*
++ * dram_timing is built for the first variant, the others change it by
++ * the patches of their set.
++ */
++struct ddr_variant {
++    uint8_t mr8;    /* expected MR8 (density) */
++    uint8_t ranks;  /* number of ranks that must answer */
++    const struct ddr_patch *set;
++    uint8_t num;    /* number of patches in the set */
++};
++
++extern const struct ddr_variant ddr_variants[];
++extern const uint32_t ddr_variant_num;
++
++/* Variant being initialized, saved with the training data */
++extern uint32_t Ddr_Variant_Cur;
++/* Skip the QuickBoot flow, used to retrain after a variant mismatch */
++extern bool Ddr_Force_Train;
++
++int Ddr_Init(uint32_t img_id);
++
++#endif
