@@ -224,7 +224,7 @@ config BR2_PACKAGE_SUMMIT_RCM_RUST_PLUGIN_FILES
 
 config BR2_PACKAGE_SUMMIT_RCM_RUST_PLUGIN_LOGIN
 	bool
-	depends on BR2_PACKAGE_SUMMIT_RCM_ENABLE_SESSIONS
+	depends on BR2_PACKAGE_SUMMIT_RCM_RUST_ENABLE_SESSIONS
 	default y
 	help
 	  Enable the login and user management plugin.
