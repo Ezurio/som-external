@@ -1,0 +1,178 @@
+From: Boris Krasnovskiy <boris.krasnovskiy@ezurio.com>
+Subject: [PATCH] clk: imx: pll14xx: Add low frequency PLL entries and i.MX8M OPPs
+
+Add 100 MHz, 500 MHz and 900 MHz settings to the PLL1416x table so the
+Cortex-A53 can be set to these rates exactly. Without them set_rate()
+fails and the requested rate is rounded to the next lower entry (or the
+208 MHz minimum).
+
+100 MHz uses a 1600 MHz VCO (M=200, P=3, S=4), 500 MHz a 2000 MHz VCO
+(M=250, P=3, S=2) and 900 MHz a 1800 MHz VCO (M=225, P=3, S=1).
+
+Use them, with the existing 208, 416, 600, 800 and 1000 MHz entries, to
+add low frequency Cortex-A53 operating points at 0.85V to the i.MX8MM
+(100, 208, 416, 600, 800, 1000 MHz) and i.MX8MP (100, 208, 416, 500,
+600, 800, 900, 1000 MHz), so cpufreq can use them.
+
+PROD-93563
+
+Signed-off-by: Boris Krasnovskiy <boris.krasnovskiy@ezurio.com>
+
+Upstream-Status: Inappropriate [board specific operating points]
+---
+diff --git a/arch/arm64/boot/dts/freescale/imx8mm.dtsi b/arch/arm64/boot/dts/freescale/imx8mm.dtsi
+index fc3cd639310e..bcb35fcc3cd4 100644
+--- a/arch/arm64/boot/dts/freescale/imx8mm.dtsi
++++ b/arch/arm64/boot/dts/freescale/imx8mm.dtsi
+@@ -146,6 +146,54 @@ a53_opp_table: opp-table {
+ 		compatible = "operating-points-v2";
+ 		opp-shared;
+ 
++		opp-100000000 {
++			opp-hz = /bits/ 64 <100000000>;
++			opp-microvolt = <825000>;
++			opp-supported-hw = <0xe>, <0x7>;
++			clock-latency-ns = <150000>;
++			opp-suspend;
++		};
++
++		opp-208000000 {
++			opp-hz = /bits/ 64 <208000000>;
++			opp-microvolt = <825000>;
++			opp-supported-hw = <0xe>, <0x7>;
++			clock-latency-ns = <150000>;
++			opp-suspend;
++		};
++
++		opp-416000000 {
++			opp-hz = /bits/ 64 <416000000>;
++			opp-microvolt = <825000>;
++			opp-supported-hw = <0xe>, <0x7>;
++			clock-latency-ns = <150000>;
++			opp-suspend;
++		};
++
++		opp-600000000 {
++			opp-hz = /bits/ 64 <600000000>;
++			opp-microvolt = <850000>;
++			opp-supported-hw = <0xe>, <0x7>;
++			clock-latency-ns = <150000>;
++			opp-suspend;
++		};
++
++		opp-800000000 {
++			opp-hz = /bits/ 64 <800000000>;
++			opp-microvolt = <850000>;
++			opp-supported-hw = <0xe>, <0x7>;
++			clock-latency-ns = <150000>;
++			opp-suspend;
++		};
++
++		opp-1000000000 {
++			opp-hz = /bits/ 64 <1000000000>;
++			opp-microvolt = <850000>;
++			opp-supported-hw = <0xe>, <0x7>;
++			clock-latency-ns = <150000>;
++			opp-suspend;
++		};
++
+ 		opp-1200000000 {
+ 			opp-hz = /bits/ 64 <1200000000>;
+ 			opp-microvolt = <850000>;
+diff --git a/arch/arm64/boot/dts/freescale/imx8mp.dtsi b/arch/arm64/boot/dts/freescale/imx8mp.dtsi
+index a3de6604e29f..4d82ba7fbf93 100644
+--- a/arch/arm64/boot/dts/freescale/imx8mp.dtsi
++++ b/arch/arm64/boot/dts/freescale/imx8mp.dtsi
+@@ -150,6 +150,70 @@ a53_opp_table: opp-table {
+ 		compatible = "operating-points-v2";
+ 		opp-shared;
+ 
++		opp-100000000 {
++			opp-hz = /bits/ 64 <100000000>;
++			opp-microvolt = <825000>;
++			opp-supported-hw = <0x8a0>, <0x7>;
++			clock-latency-ns = <150000>;
++			opp-suspend;
++		};
++
++		opp-208000000 {
++			opp-hz = /bits/ 64 <208000000>;
++			opp-microvolt = <825000>;
++			opp-supported-hw = <0x8a0>, <0x7>;
++			clock-latency-ns = <150000>;
++			opp-suspend;
++		};
++
++		opp-416000000 {
++			opp-hz = /bits/ 64 <416000000>;
++			opp-microvolt = <825000>;
++			opp-supported-hw = <0x8a0>, <0x7>;
++			clock-latency-ns = <150000>;
++			opp-suspend;
++		};
++
++		opp-500000000 {
++			opp-hz = /bits/ 64 <500000000>;
++			opp-microvolt = <850000>;
++			opp-supported-hw = <0x8a0>, <0x7>;
++			clock-latency-ns = <150000>;
++			opp-suspend;
++		};
++
++		opp-600000000 {
++			opp-hz = /bits/ 64 <600000000>;
++			opp-microvolt = <850000>;
++			opp-supported-hw = <0x8a0>, <0x7>;
++			clock-latency-ns = <150000>;
++			opp-suspend;
++		};
++
++		opp-800000000 {
++			opp-hz = /bits/ 64 <800000000>;
++			opp-microvolt = <850000>;
++			opp-supported-hw = <0x8a0>, <0x7>;
++			clock-latency-ns = <150000>;
++			opp-suspend;
++		};
++
++		opp-900000000 {
++			opp-hz = /bits/ 64 <900000000>;
++			opp-microvolt = <850000>;
++			opp-supported-hw = <0x8a0>, <0x7>;
++			clock-latency-ns = <150000>;
++			opp-suspend;
++		};
++
++		opp-1000000000 {
++			opp-hz = /bits/ 64 <1000000000>;
++			opp-microvolt = <850000>;
++			opp-supported-hw = <0x8a0>, <0x7>;
++			clock-latency-ns = <150000>;
++			opp-suspend;
++		};
++
+ 		opp-1200000000 {
+ 			opp-hz = /bits/ 64 <1200000000>;
+ 			opp-microvolt = <850000>;
+diff --git a/drivers/clk/imx/clk-pll14xx.c b/drivers/clk/imx/clk-pll14xx.c
+index 36d0e80b55b8..f4ea7945aed3 100644
+--- a/drivers/clk/imx/clk-pll14xx.c
++++ b/drivers/clk/imx/clk-pll14xx.c
+@@ -51,14 +51,17 @@ static const struct imx_pll14xx_rate_table imx_pll1416x_tbl[] = {
+ 	PLL_1416X_RATE(1400000000U, 350, 3, 1),
+ 	PLL_1416X_RATE(1200000000U, 300, 3, 1),
+ 	PLL_1416X_RATE(1000000000U, 250, 3, 1),
++	PLL_1416X_RATE(900000000U,  225, 3, 1),
+ 	PLL_1416X_RATE(800000000U,  200, 3, 1),
+ 	PLL_1416X_RATE(750000000U,  250, 2, 2),
+ 	PLL_1416X_RATE(700000000U,  350, 3, 2),
+ 	PLL_1416X_RATE(640000000U,  320, 3, 2),
+ 	PLL_1416X_RATE(600000000U,  300, 3, 2),
++	PLL_1416X_RATE(500000000U,  250, 3, 2),
+ 	PLL_1416X_RATE(416000000U,  208, 3, 2),
+ 	PLL_1416X_RATE(320000000U,  160, 3, 2),
+ 	PLL_1416X_RATE(208000000U,  208, 3, 3),
++	PLL_1416X_RATE(100000000U,  200, 3, 4),
+ };
+ 
+ static const struct imx_pll14xx_rate_table imx_pll1443x_tbl[] = {
