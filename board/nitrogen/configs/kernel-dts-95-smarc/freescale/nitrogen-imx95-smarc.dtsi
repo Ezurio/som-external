@@ -396,13 +396,6 @@
 		interrupt-controller;
 		#interrupt-cells = <2>;
 		interrupts-extended = <&gpio5 15 IRQ_TYPE_LEVEL_LOW>;
-
-		// Put CLKREQ into low state to disable PCIE clock output
-		pcie-clk-req-hog {
-			gpio-hog;
-			gpios = <16 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
-			input;
-		};
 	};
 };
 
@@ -472,10 +465,14 @@
 };
 
 &pcie0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_pcie0>;
 	reset-gpio = <&pcal6524 13 GPIO_ACTIVE_LOW>;
 };
 
 &pcie1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_pcie1>;
 	reset-gpio = <&pcal6524 14 GPIO_ACTIVE_LOW>;
 };
 
@@ -951,7 +948,19 @@
 	pinctrl_pcal6524: pinctrl-pcal6524 {
 		fsl,pins = <
 			IMX95_PAD_GPIO_IO34__GPIO5_IO_BIT14		0x31e
-			IMX95_PAD_GPIO_IO35__GPIO5_IO_BIT15		0x131e
+			IMX95_PAD_XSPI1_DATA5__GPIO5_IO_BIT5		0x131e
+		>;
+	};
+
+	pinctrl_pcie0: pcie0grp {
+		fsl,pins = <
+			IMX95_PAD_GPIO_IO32__HSIOMIX_TOP_PCIE1_CLKREQ_B	0x31e
+		>;
+	};
+
+	pinctrl_pcie1: pcie1grp {
+		fsl,pins = <
+			IMX95_PAD_GPIO_IO35__HSIOMIX_TOP_PCIE2_CLKREQ_B	0x31e
 		>;
 	};
 
